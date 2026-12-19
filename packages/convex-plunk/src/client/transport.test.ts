@@ -52,15 +52,17 @@ describe("Plunk transport", () => {
         ),
       ).toMatchObject({ kind: "failed" }),
   );
-  it.each([409, 500, 503])("records HTTP %s as uncertain", async (status) =>
-    expect(
-      await send(
-        message,
-        "key",
-        config,
-        async () => new Response(null, { status }),
-      ),
-    ).toMatchObject({ kind: "uncertain" }),
+  it.each([408, 409, 500, 503])(
+    "records HTTP %s as uncertain",
+    async (status) =>
+      expect(
+        await send(
+          message,
+          "key",
+          config,
+          async () => new Response(null, { status }),
+        ),
+      ).toMatchObject({ kind: "uncertain" }),
   );
   it("uses Retry-After on 429", async () =>
     expect(
@@ -183,5 +185,22 @@ it.each(["", "garbage", "Wed, 01 Jan 2020 00:00:00 GMT"])(
     expect(result.kind).toBe("retry");
     if (result.kind === "retry")
       expect(result.delayMs).toBeGreaterThanOrEqual(1000);
+  },
+);
+
+it.each([
+  [1, 2000],
+  [3, 8000],
+  [10, 60000],
+])(
+  "uses bounded backoff on claim %s without Retry-After",
+  async (attempt, delayMs) => {
+    const result = await send(
+      message,
+      "key",
+      { ...config, attempt },
+      async () => new Response(null, { status: 429 }),
+    );
+    expect(result).toEqual({ kind: "retry", delayMs });
   },
 );

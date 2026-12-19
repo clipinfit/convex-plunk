@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     template: "%s · convex-plunk",
   },
   description:
-    "A persistent email queue for Convex and Plunk. Schedule messages, keep delivery records, and preserve recipient restrictions.",
+    "Schedule transactional emails, manage contacts and subscriptions, and trigger Plunk workflows from Convex.",
 };
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

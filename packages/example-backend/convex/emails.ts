@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { components, internal } from "./_generated/api.js";
 import {
   httpAction,
+  internalAction,
   internalMutation,
   internalQuery,
 } from "./_generated/server.js";
@@ -52,4 +53,34 @@ export const restrict = internalMutation({
 export const restriction = internalQuery({
   args: { email: v.string() },
   handler: (ctx, args) => ctx.runQuery(components.plunk.lib.restriction, args),
+});
+
+// These are server-only examples. The host must verify consent before opt-in.
+export const syncContact = internalAction({
+  args: { email: v.string(), plan: v.string() },
+  handler: (ctx, { email, plan }) =>
+    plunk.upsertContact(ctx, { email, data: { plan } }),
+});
+export const preferences = internalAction({
+  args: {
+    email: v.string(),
+    change: v.union(
+      v.object({ subscribed: v.literal(true), consent: v.literal(true) }),
+      v.object({ subscribed: v.literal(false) }),
+    ),
+  },
+  handler: (ctx, { email, change }) =>
+    change.subscribed
+      ? plunk.subscribe(ctx, { email, consent: change.consent })
+      : plunk.unsubscribe(ctx, { email }),
+});
+export const trackPurchase = internalAction({
+  args: { email: v.string(), orderId: v.string() },
+  handler: (ctx, { email, orderId }) =>
+    plunk.track(ctx, {
+      email,
+      event: "purchase",
+      idempotencyKey: `purchase:${orderId}`,
+      data: { orderId: { value: orderId, persistent: false } },
+    }),
 });

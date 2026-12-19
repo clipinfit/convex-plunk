@@ -27,15 +27,54 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
       cancel: FunctionReference<
         "mutation",
         "internal",
-        { id: string },
-        any,
+        { id: string; route?: string },
+        boolean,
         Name
       >;
       claim: FunctionReference<
         "mutation",
         "internal",
-        { id: string },
-        any,
+        { id: string; route?: string },
+        null | {
+          _creationTime: number;
+          _id: string;
+          attempts: number;
+          createdAt: number;
+          error?: string;
+          firstAttemptAt?: number;
+          intervalMs: number;
+          jobId?: string;
+          key: string;
+          maxAttempts?: number;
+          message: {
+            from: string;
+            headers?: Record<string, string>;
+            html: string;
+            replyTo?: string;
+            subject: string;
+            to: string;
+          };
+          providerId?: string;
+          recoveries?: number;
+          route?: string;
+          scheduledAt: number;
+          state:
+            | "queued"
+            | "processing"
+            | "accepted"
+            | "delivered"
+            | "bounced"
+            | "complained"
+            | "failed"
+            | "uncertain"
+            | "cancelled"
+            | "suppressed"
+            | "test";
+          testMode: boolean;
+          token: number;
+          updatedAt: number;
+          worker: string;
+        },
         Name
       >;
       cleanup: FunctionReference<
@@ -51,6 +90,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         {
           intervalMs: number;
           key: string;
+          maxAttempts?: number;
           message: {
             from: string;
             headers?: Record<string, string>;
@@ -59,17 +99,24 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             subject: string;
             to: string;
           };
+          route?: string;
           scheduledAt: number;
           testMode: boolean;
           worker: string;
         },
-        any,
+        string,
         Name
       >;
       event: FunctionReference<
         "mutation",
         "internal",
-        { email: string; key: string; providerId?: string; type: string },
+        {
+          email: string;
+          key: string;
+          providerId?: string;
+          route?: string;
+          type: string;
+        },
         any,
         Name
       >;
@@ -89,7 +136,52 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         any,
         Name
       >;
-      get: FunctionReference<"query", "internal", { id: string }, any, Name>;
+      get: FunctionReference<
+        "query",
+        "internal",
+        { id: string; route?: string },
+        null | {
+          _creationTime: number;
+          _id: string;
+          attempts: number;
+          createdAt: number;
+          error?: string;
+          firstAttemptAt?: number;
+          intervalMs: number;
+          jobId?: string;
+          key: string;
+          maxAttempts?: number;
+          message: {
+            from: string;
+            headers?: Record<string, string>;
+            html: string;
+            replyTo?: string;
+            subject: string;
+            to: string;
+          };
+          providerId?: string;
+          recoveries?: number;
+          route?: string;
+          scheduledAt: number;
+          state:
+            | "queued"
+            | "processing"
+            | "accepted"
+            | "delivered"
+            | "bounced"
+            | "complained"
+            | "failed"
+            | "uncertain"
+            | "cancelled"
+            | "suppressed"
+            | "test";
+          testMode: boolean;
+          token?: number;
+          updatedAt: number;
+          worker: string;
+        },
+        Name
+      >;
       list: FunctionReference<
         "query",
         "internal",
@@ -121,15 +213,41 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
       restrict: FunctionReference<
         "mutation",
         "internal",
-        { blocked: boolean; email: string; marketingUnsubscribed: boolean },
+        {
+          blocked: boolean;
+          email: string;
+          marketingUnsubscribed: boolean;
+          route?: string;
+        },
         any,
         Name
       >;
       restriction: FunctionReference<
         "query",
         "internal",
-        { email: string },
-        any,
+        { email: string; route?: string },
+        null | {
+          _creationTime: number;
+          _id: string;
+          blocked: boolean;
+          email: string;
+          marketingUnsubscribed: boolean;
+          route?: string;
+          updatedAt: number;
+        },
+        Name
+      >;
+      subscription: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          change:
+            | { subscribed: false }
+            | { revision: null | number; subscribed: true };
+          email: string;
+          route?: string;
+        },
+        boolean,
         Name
       >;
     };

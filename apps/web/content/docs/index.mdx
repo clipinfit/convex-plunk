@@ -1,6 +1,6 @@
 ---
 title: Overview
-description: Persistent transactional email delivery for Convex and hosted Plunk.
+description: Send email, manage contacts and trigger Plunk workflows from Convex.
 ---
 
 convex-plunk stores email jobs in a Convex component. A worker in your application sends each message through Plunk. The component keeps the schedule, delivery state, and recipient restrictions.
@@ -8,6 +8,7 @@ convex-plunk stores email jobs in a Convex component. A worker in your applicati
 ## Start here
 
 - [Run the local example](/docs/getting-started) without a provider account.
+- [Manage contacts, subscriptions and workflow events](/docs/contacts) from internal actions.
 - [Keep your React Email templates](/docs/react-email) and pass rendered HTML to the queue.
 - [Inspect delivery states](/docs/delivery) and resolve uncertain outcomes.
 
@@ -18,9 +19,9 @@ convex-plunk stores email jobs in a Convex component. A worker in your applicati
 | Email queue, schedule, cancellation, local restrictions | convex-plunk |
 | HTML templates, business event keys, authorization | Your application |
 | Sending domains, DNS verification, email transport, account billing | Plunk |
-| Marketing campaigns, segments, contact sync, preference pages | Your application and Plunk; not implemented in this component |
+| Marketing campaigns, segments, preference pages | Your application and Plunk; not implemented in this component |
 
-The adapter sends one transactional email per job. Campaigns, segments, and contact synchronization remain application responsibilities.
+The adapter sends one transactional email per job. Call Plunk actions separately to sync contact data and track events.
 
 ## How a message moves
 

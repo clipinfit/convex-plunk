@@ -12,18 +12,20 @@ description: Understand recorded outcomes and review ambiguous sends.
 | `test` | Completed without an HTTP request |
 | `accepted` | The provider API accepted the message |
 | `delivered` | A delivery webhook was correlated with the provider ID |
+| `bounced` | A permanent bounce matched the message |
+| `complained` | A complaint matched the message |
 | `failed` | A definitive failure or retry budget exhaustion |
 | `uncertain` | The send outcome cannot be established safely |
 | `cancelled` | Cancelled before processing |
 | `suppressed` | A local block prevented sending |
 
-A delivery event does not prove inbox placement or that a recipient read the message. Bounce and complaint events update recipient restrictions. They do not add a separate bounced state to the email record.
+A delivery event does not prove inbox placement or that a recipient read the message. Bounce and complaint events update recipient restrictions. When the route, recipient and provider ID match, the message also records the outcome. Complaints take priority over permanent bounces. Both take priority over delivery, even when events arrive early or out of order.
 
 ## Retry policy
 
-HTTP 429 retries keep the same local record and provider key. Delays are bounded between one second and one hour. The budget is at most five claims, with a 23-hour elapsed-time guard.
+HTTP 429 retries keep the same local record and provider key. The worker honors Retry-After with a one-second minimum. The default budget is five claims. Set `maxAttempts` to 1–20. Retries stop before the 23-hour window expires.
 
-Most HTTP 4xx responses stop as `failed`. HTTP 409, HTTP 5xx, network failures, and malformed success responses become `uncertain`. A claimed worker that exceeds its 60-second lease also becomes `uncertain`.
+Most HTTP 4xx responses stop as `failed`. HTTP 408, HTTP 409, conflicting provider IDs, HTTP 5xx, network failures, and malformed success responses become `uncertain`. A claimed worker that exceeds its 60-second lease also becomes `uncertain`.
 
 A recovery job can reschedule a worker that failed before claiming its message. It permits up to five recovery schedules. This is separate from retrying a provider request.
 
@@ -31,7 +33,7 @@ A recovery job can reschedule a worker that failed before claiming its message. 
 
 A timeout can happen after the provider accepted an email. Automatically repeating that request could send a duplicate. The adapter therefore stops and requires inspection. It does not promise exactly-once delivery or automatic cross-provider fallback.
 
-The local business key prevents duplicate queue entries while the record exists. Provider idempotency is a separate control with its own retention window. See [Plunk's idempotency guide](https://docs.useplunk.com/guides/idempotency).
+The local business key prevents duplicate queue entries while the record exists. Provider idempotency is a separate control with its own retention window. See [Plunk's idempotency guide](https://docs.useplunk.com/idempotency).
 
 ## Resolve an uncertain record
 

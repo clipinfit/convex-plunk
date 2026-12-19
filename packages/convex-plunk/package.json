@@ -1,9 +1,18 @@
 {
   "name": "@clipin/convex-plunk",
-  "version": "0.0.1",
-  "description": "Durable Plunk email delivery and tracking for Convex",
+  "version": "0.0.2",
+  "description": "Plunk for Convex with queued transactional email, delivery webhooks, workflow events, contacts and subscriptions",
   "type": "module",
   "license": "Apache-2.0",
+  "keywords": [
+    "convex",
+    "convex-component",
+    "plunk",
+    "email",
+    "workflows",
+    "contacts"
+  ],
+  "homepage": "https://convex-plunk.vercel.app",
   "author": "Denis Ciccale",
   "repository": {
     "type": "git",

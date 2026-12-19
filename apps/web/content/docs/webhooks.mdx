@@ -65,8 +65,8 @@ For delivery and complaint workflows, use the same envelope with the matching li
 
 ## Validate delivery and failure handling
 
-The receiver deduplicates identical bodies by their hash. It stores selected event fields. Valid processed requests return HTTP 204. Invalid authentication returns 401, missing configuration returns 503, and malformed payloads return 400. Oversized bodies return 413.
+The receiver deduplicates identical bodies by their hash per route. An identical unsubscribe after a new opt-in restores the denial. It stores selected event fields. Valid processed requests return HTTP 204. Invalid authentication returns 401, missing configuration returns 503, and malformed payloads return 400. Oversized bodies return 413.
 
-Plunk workflow webhooks have no automatic failure retry. Arrange periodic reconciliation against provider state before production use. The component does not yet provide that polling job. See [Plunk's webhook documentation](https://docs.useplunk.com/guides/webhooks).
+Plunk workflow webhooks have no automatic failure retry. Arrange periodic reconciliation against provider state before production use. The component does not yet provide that polling job. See [Plunk's webhook documentation](https://docs.useplunk.com/webhooks).
 
 Test each workflow with a controlled recipient. Confirm that Plunk sends the expected fields and that the endpoint returns 204.

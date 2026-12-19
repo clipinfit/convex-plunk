@@ -1,0 +1,88 @@
+---
+title: Contacts, subscriptions and events
+description: Update contact data, record a preference and trigger a Plunk workflow from a Convex action.
+---
+
+Use an internal **action** for each provider operation. These calls run immediately. Only `sendEmail` uses the durable queue.
+
+Set `PLUNK_API_KEY` to the Plunk secret key in the host deployment. For events, also set `PLUNK_PUBLIC_KEY` to the public key from the **same project**. The client uses the secret key for contacts and the public key for [event tracking](https://docs.useplunk.com/api-reference/public-api/trackEvent).
+
+Test mode is on by default. Each call validates its input and returns `{ kind: "test" }` without calling Plunk or writing a preference. Live calls return `{ kind: "ok", value }` on success. A provider failure throws `PlunkError` with an HTTP status when available. Check Plunk before retrying an ambiguous write. The component never retries these actions automatically.
+
+## Create or update a contact with upsertContact
+
+Use the instance from [Getting started](/docs/getting-started). Limit the fields you accept from clients. Read the address and plan from your own records.
+
+```ts
+import { internalAction } from "./_generated/server";
+import { v } from "convex/values";
+
+export const syncPlan = internalAction({
+  args: { email: v.string(), plan: v.string() },
+  handler: (ctx, { email, plan }) =>
+    plunk.upsertContact(ctx, { email, data: { plan } }),
+});
+```
+
+New contacts start unsubscribed. Existing contacts keep their preference and snooze. The client searches by email and checks for an exact match across up to 20 pages of 100 results. It updates existing contacts by ID. Serialize changes for the same address in your application. Plunk can create or change a contact between a lookup and a write.
+
+| Call inside an action | Success value |
+| --- | --- |
+| `plunk.findContact(ctx, { email })` | Exact contact or `null` |
+| `plunk.getContact(ctx, { id })` | Contact by Plunk ID |
+| `plunk.listContacts(ctx, { limit, cursor, search, subscribed })` | Page with `contacts`, `cursor` and `hasMore`. All filters are optional. Limit is 1–100. |
+| `plunk.upsertContact(ctx, { email, data })` | Created or updated contact. Data is optional. |
+| `plunk.updateContact(ctx, { id, data })` | Updated contact. Use `null` to remove a custom field. |
+| `plunk.deleteContact(ctx, { id })` | `null` after permanent deletion in Plunk. Local restrictions, events and email jobs remain. |
+
+Use findContact for exact email lookup and listContacts for paginated searches. Use getContact, updateContact and deleteContact when you have a Plunk ID.
+
+Contacts include `id`, `email`, `subscribed`, `snoozedUntil` and `data`. Deleting a contact does not cancel queued mail. Block the address separately if needed.
+
+## Manage preferences with subscribe and unsubscribe
+
+Call these methods from trusted actions. Verify the recipient and record consent evidence in your app before opting anyone in.
+
+```ts
+// Only after a verified opt-in.
+await plunk.subscribe(ctx, { email, consent: true });
+```
+
+```ts
+// When the recipient opts out.
+await plunk.unsubscribe(ctx, { email });
+```
+
+Both methods create or update a Plunk contact by email and return the contact on success. An opt-out sets the local marketing restriction first. If Plunk is unavailable, the local denial remains. Reconcile the provider before sending marketing email. A marketing opt-out allows essential transactional mail.
+
+An opt-in refuses a blocked address. It clears an earlier marketing denial only after Plunk confirms and the local restriction is unchanged. Concurrent changes require reconciliation. These writes span two systems. A failure can leave them out of sync. Configure [webhooks](/docs/webhooks) for provider-side changes. A subscribe webhook alone cannot remove a local denial.
+
+## Trigger a workflow with track
+
+Create a Plunk workflow that listens for the custom event `purchase`. Use a stable key for each business event. Keep order details out of persistent contact fields.
+
+```ts
+const result = await plunk.track(ctx, {
+  email,
+  event: "purchase",
+  idempotencyKey: `purchase:${orderId}`,
+  data: { orderId: { value: orderId, persistent: false } },
+});
+if (result.kind === "ok") {
+  return result.value.eventId;
+}
+```
+
+The client checks the local restriction and looks up the Plunk contact. A missing, blocked, opted-out or snoozed contact returns `{ kind: "suppressed", reason }`. The reason is `missing`, `restricted`, `unsubscribed` or `snoozed`. A successful result includes `contactId` and `eventId`. It confirms event recording only.
+
+Use 1–200 visible ASCII characters without spaces for the key. A repeated provider key can return HTTP 409. Verify the first result before taking further action. Plunk can persist ordinary event data on a contact. Use one-time variables for transient data. Never include secrets.
+
+## Try it locally
+
+With the [example backend running](/docs/getting-started), keep `PLUNK_TEST_MODE=true`. Each command returns `kind: "test"`.
+
+```sh
+bunx convex run emails:syncContact '{"email":"reader@example.com","plan":"pro"}'
+bunx convex run emails:preferences '{"email":"reader@example.com","change":{"subscribed":false}}'
+bunx convex run emails:trackPurchase '{"email":"reader@example.com","orderId":"demo_001"}'
+```

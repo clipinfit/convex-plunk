@@ -16,6 +16,8 @@ try {
   for (const required of [
     "dist/client/index.js",
     "dist/client/index.d.ts",
+    "dist/client/audience.js",
+    "dist/client/contacts.js",
     "dist/component/convex.config.js",
     "dist/component/_generated/component.d.ts",
     "src/test.ts",
@@ -57,7 +59,15 @@ try {
   execFileSync("node", ["check.mjs"], { cwd: temp, stdio: "inherit" });
   writeFileSync(
     join(temp, "consumer.ts"),
-    `import {Plunk} from '@clipin/convex-plunk';\nimport type {ComponentApi} from '@clipin/convex-plunk/_generated/component.js';\nimport {defineApp} from 'convex/server';\nimport config from '@clipin/convex-plunk/convex.config.js';\ndeclare const component:ComponentApi;\nconst plunk=new Plunk(component);\nexport const worker=plunk.worker();\nconst app=defineApp();app.use(config);\n`,
+    `import {Plunk} from '@clipin/convex-plunk';\nimport type {ComponentApi} from '@clipin/convex-plunk/_generated/component.js';\nimport {defineApp} from 'convex/server';\nimport config from '@clipin/convex-plunk/convex.config.js';\ndeclare const component:ComponentApi;\nconst plunk=new Plunk(component);\nexport const worker=plunk.worker();
+import {internalActionGeneric} from 'convex/server';
+export const track=internalActionGeneric({
+ args:{},
+ handler:async ctx=>{
+  await plunk.upsertContact(ctx,{email:'reader@example.com',data:{plan:'pro'}});
+  return plunk.track(ctx,{email:'reader@example.com',event:'purchase',idempotencyKey:'order:1'});
+ }
+});\nconst app=defineApp();app.use(config);\n`,
   );
   execFileSync(
     join(temp, "node_modules/.bin/tsc"),
@@ -87,12 +97,16 @@ export default defineConfig({test:{environment:'node',server:{deps:{inline:['@cl
 import {convexTest} from 'convex-test';
 import {componentsGeneric,defineSchema} from 'convex/server';
 import {register} from '@clipin/convex-plunk/test';
+import {Plunk} from '@clipin/convex-plunk';
 it('loads the packed component through its public test helper',async()=>{
  const t=convexTest(defineSchema({}),{'./_generated/server.ts':async()=>({})});
  register(t);
  const result=await t.query(componentsGeneric().plunk.lib.list,{paginationOpts:{numItems:1,cursor:null}});
  expect(result.page).toEqual([]);
  expect(result.isDone).toBe(true);
+ const plunk=new Plunk(componentsGeneric().plunk);
+ const event=await t.action(ctx=>plunk.track(ctx,{email:'reader@example.com',event:'purchase',idempotencyKey:'order:1'}));
+ expect(event).toEqual({kind:'test'});
 });
 `,
   );

@@ -42,8 +42,8 @@ export default function Home() {
               <em>One queue.</em>
             </h1>
             <p className="hero-description">
-              Queue email in Convex. Deliver with Plunk. Keep the schedule,
-              message status, and recipient restrictions in your backend.
+              Queue transactional emails in Convex. Manage Plunk contacts, sync
+              subscription preferences and trigger workflows from your app.
             </p>
             <div className="hero-actions">
               <Link href="/docs/getting-started" className="button primary">
@@ -174,14 +174,13 @@ export default function Home() {
             </article>
             <article>
               <span className="number">02 / RECIPIENTS</span>
-              <h3>Preserve the opt-out.</h3>
+              <h3>Manage contacts.</h3>
               <p>
-                Import existing restrictions. Block hard bounces and complaints.
-                Keep marketing opt-outs separate from essential transactional
-                email.
+                Update contact fields, record opt-ins and honor opt-outs. Track
+                events for subscribed contacts to start Plunk workflows.
               </p>
-              <Link href="/docs/suppression">
-                Consent and suppression <ArrowRight size={15} />
+              <Link href="/docs/contacts">
+                Contacts and events <ArrowRight size={15} />
               </Link>
             </article>
             <article>

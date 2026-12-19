@@ -28,9 +28,11 @@ async function enqueue(
   key = "one",
   testMode = true,
   scheduledAt?: number,
+  options: { route?: string; maxAttempts?: number } = {},
 ) {
   return t.mutation(components.plunk.lib.enqueue, {
     key,
+    ...options,
     message,
     worker: await t.run(async () => {
       const { createFunctionHandle } = await import("convex/server");
@@ -442,4 +444,172 @@ it("rejects oversized UTF-8 webhook bodies before processing events", async () =
       ).status,
   );
   expect(response).toBe(413);
+});
+
+describe("project routes and delivery outcomes", () => {
+  const lib = components.plunk.lib;
+  const accepted = { kind: "accepted", providerId: "provider" } as const;
+  it("isolates pacing, claims, reads, cancellations, provider IDs and feedback", async () => {
+    const t = setup();
+    const first = await enqueue(t, "a", false, undefined, { route: "a" });
+    const second = await enqueue(t, "b", false, undefined, { route: "b" });
+    await expect(
+      t.mutation(lib.claim, { id: first, route: "b" }),
+    ).rejects.toThrow("route");
+    expect(await t.query(lib.get, { id: first, route: "b" })).toBeNull();
+    expect(await t.mutation(lib.cancel, { id: first, route: "b" })).toBe(false);
+    for (const args of [
+      { id: first, route: "a" },
+      { id: second, route: "b" },
+    ]) {
+      expect((await t.mutation(lib.claim, args))?.token).toBe(1);
+      await t.mutation(lib.finish, {
+        id: args.id,
+        token: 1,
+        outcome: accepted,
+      });
+    }
+    const event = {
+      email: message.to,
+      providerId: accepted.providerId,
+      key: "same-key",
+    };
+    await t.mutation(lib.event, { ...event, type: "email.bounce", route: "a" });
+    await t.mutation(lib.event, {
+      ...event,
+      type: "email.delivery",
+      route: "b",
+    });
+    expect((await t.query(lib.get, { id: first, route: "a" }))?.state).toBe(
+      "bounced",
+    );
+    expect((await t.query(lib.get, { id: second, route: "b" }))?.state).toBe(
+      "delivered",
+    );
+    expect(
+      await t.query(lib.restriction, { email: message.to, route: "b" }),
+    ).toBeNull();
+  });
+  it("keeps the strongest outcome across early and out-of-order webhooks", async () => {
+    const t = setup();
+    const id = await enqueue(t);
+    await t.mutation(lib.claim, { id });
+    const event = { email: message.to, providerId: accepted.providerId };
+    await t.mutation(lib.event, {
+      ...event,
+      key: "early",
+      type: "email.bounce",
+    });
+    await t.mutation(lib.finish, { id, token: 1, outcome: accepted });
+    expect((await t.query(lib.get, { id }))?.state).toBe("bounced");
+    for (const type of ["email.complaint", "email.delivery", "email.bounce"]) {
+      await t.mutation(lib.event, { ...event, key: type, type });
+      expect((await t.query(lib.get, { id }))?.state).toBe("complained");
+    }
+    vi.setSystemTime(Date.now() + 2 * 86400000);
+    expect(
+      await t.mutation(lib.cleanup, { before: Date.now() - 86400000 }),
+    ).toBe(1);
+    expect(
+      (await t.query(lib.restriction, { email: message.to }))?.blocked,
+    ).toBe(true);
+  });
+  it("keeps a second acceptance with a conflicting ID uncertain", async () => {
+    const t = setup();
+    const first = await enqueue(t);
+    await t.mutation(lib.claim, { id: first });
+    await t.mutation(lib.finish, { id: first, token: 1, outcome: accepted });
+    vi.setSystemTime(Date.now() + 1001);
+    const id = await enqueue(t, "next");
+    await t.mutation(lib.claim, { id });
+    await t.mutation(lib.finish, { id, token: 1, outcome: accepted });
+    expect((await t.query(lib.get, { id }))?.state).toBe("uncertain");
+    await expect(
+      t.mutation(lib.resolveUncertain, { id, resolution: accepted }),
+    ).rejects.toThrow("another record");
+    await t.mutation(lib.event, {
+      email: message.to,
+      providerId: "confirmed",
+      type: "email.complaint",
+      key: "early",
+    });
+    await t.mutation(lib.resolveUncertain, {
+      id,
+      resolution: { kind: "accepted", providerId: "confirmed" },
+    });
+    expect((await t.query(lib.get, { id }))?.state).toBe("complained");
+  });
+  it("respects long Retry-After delays and expires delayed claims", async () => {
+    const t = setup();
+    const id = await enqueue(t);
+    await t.mutation(lib.claim, { id });
+    const delayMs = 7200000;
+    await t.mutation(lib.finish, {
+      id,
+      token: 1,
+      outcome: { kind: "retry", delayMs },
+    });
+    const job = await t.query(lib.get, { id });
+    expect(job?.scheduledAt).toBe((job?.updatedAt ?? 0) + delayMs);
+    vi.setSystemTime(Date.now() + 24 * 3600000);
+    expect(await t.mutation(lib.claim, { id })).toBeNull();
+    expect((await t.query(lib.get, { id }))?.state).toBe("failed");
+  });
+  it.each([
+    { maxAttempts: 1, delayMs: 1000 },
+    { maxAttempts: 10, delayMs: 23 * 3600000 },
+  ])(
+    "limits retries to the attempt and time budgets %o",
+    async ({ maxAttempts, delayMs }) => {
+      const t = setup();
+      const id = await enqueue(t, "test", false, undefined, { maxAttempts });
+      await t.mutation(lib.claim, { id });
+      await t.mutation(lib.finish, {
+        id,
+        token: 1,
+        outcome: { kind: "retry", delayMs },
+      });
+      expect((await t.query(lib.get, { id }))?.state).toBe("failed");
+    },
+  );
+  it.each([0, 2.1, 21])(
+    "rejects invalid maxAttempts %s",
+    async (maxAttempts) => {
+      const t = setup();
+      await expect(
+        enqueue(t, "test", false, undefined, { maxAttempts }),
+      ).rejects.toThrow("maxAttempts");
+    },
+  );
+  it("reuses the same provider key after an HTTP rate limit", async () => {
+    vi.stubEnv("PLUNK_API_KEY", "sk_fixture");
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(null, { status: 429, headers: { "retry-after": "2" } }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          success: true,
+          data: { emails: [{ email: "accepted" }] },
+        }),
+      );
+    vi.stubGlobal("fetch", fetcher);
+    const t = setup();
+    const id = await enqueue(t, "live", false);
+    vi.advanceTimersByTime(0);
+    await t.finishInProgressScheduledFunctions();
+    expect((await t.query(lib.get, { id }))?.state).toBe("queued");
+    vi.advanceTimersByTime(2010);
+    await t.finishInProgressScheduledFunctions();
+    expect(await t.query(lib.get, { id })).toMatchObject({
+      attempts: 2,
+      state: "accepted",
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetcher.mock.calls)
+      expect(init?.headers).toMatchObject({
+        "Idempotency-Key": `convex-plunk:${id}`,
+      });
+  });
 });

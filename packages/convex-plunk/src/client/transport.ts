@@ -12,7 +12,7 @@ export type Outcome =
   | { kind: "retry"; delayMs: number }
   | { kind: "failed"; error: string }
   | { kind: "uncertain"; error: string };
-function record(value: unknown): value is Record<string, unknown> {
+export function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 export function isEmail(value: string) {
@@ -47,7 +47,7 @@ export function validateMessage(message: Message) {
 export async function send(
   message: Message,
   key: string,
-  config: { apiKey: string; baseUrl: string },
+  config: { apiKey: string; baseUrl: string; attempt?: number },
   fetcher: typeof fetch = fetch,
 ): Promise<Outcome> {
   try {
@@ -77,10 +77,16 @@ export async function send(
         : Math.max(1000, Date.parse(raw ?? "") - Date.now());
       return {
         kind: "retry",
-        delayMs: Number.isFinite(delayMs) ? delayMs : 30000,
+        delayMs: Number.isFinite(delayMs)
+          ? Math.max(1000, delayMs)
+          : Math.min(60000, 1000 * 2 ** Math.min(config.attempt ?? 1, 6)),
       };
     }
-    if (response.status === 409 || response.status >= 500)
+    if (
+      response.status === 408 ||
+      response.status === 409 ||
+      response.status >= 500
+    )
       return {
         kind: "uncertain",
         error: `Plunk HTTP ${response.status}; reconcile before resending`,
@@ -96,7 +102,7 @@ export async function send(
       body.data.emails.length === 1
     ) {
       const item: unknown = body.data.emails[0];
-      if (record(item) && typeof item.email === "string" && item.email)
+      if (record(item) && typeof item.email === "string" && item.email.trim())
         return { kind: "accepted", providerId: item.email };
     }
     return { kind: "uncertain", error: "Unrecognized Plunk success response" };

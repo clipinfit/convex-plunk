@@ -9,7 +9,7 @@ description: Options, message fields, and trusted server methods.
 const plunk = new Plunk(components.plunk, options);
 ```
 
-Mount one component per Plunk project. Credentials stay in the host worker runtime. The component stores message content and recipient addresses, so protect access to its records.
+Use one stable route per Plunk project. Leave the route unset for an existing 0.0.1 installation. Credentials stay in the host worker runtime. The component stores message content and recipient addresses, so protect access to its records.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -17,6 +17,9 @@ Mount one component per Plunk project. Credentials stay in the host worker runti
 | `apiKey` | `process.env.PLUNK_API_KEY` in the worker | Secret provider key |
 | `apiBaseUrl` | `https://next-api.useplunk.com` | HTTPS API origin or base path |
 | `webhookSecret` | `process.env.PLUNK_WEBHOOK_SECRET` in the handler | Shared secret for workflow webhooks |
+| `publicKey` | `process.env.PLUNK_PUBLIC_KEY` | Public key for workflow events |
+| `maxAttempts` | `5` | Total claims per message, from 1 to 20 |
+| `route` | Unset | Project label for workers, rate limits, delivery events and restrictions |
 | `intervalMs` | `1000` | Minimum dispatch spacing; must be at least 100 ms |
 
 The base URL must use HTTPS and cannot include credentials, a query, or a fragment. Verify the hostname for your Plunk account before enabling live sends.
@@ -53,6 +56,16 @@ A repeated key returns the existing record when the message, worker, and test mo
 
 The local record ID is distinct from `providerId`. Do not treat an `accepted` state as proof of delivery.
 
+## Plunk actions
+
+See [Contacts, subscriptions and events](/docs/contacts) for the action methods, return values and consent rules.
+
+## Multiple projects and upgrades
+
+Keep the original worker and unnamed route when upgrading from 0.0.1. Existing jobs and restrictions remain on that route. Regenerate Convex bindings. Include `bounced` and `complained` in any status validators. There is no automatic migration to a named route.
+
+For another project, create a second instance with its own `route`, keys, webhook secret, URL path and worker. Keep each route bound to the same project throughout its lifetime. Import restrictions before switching a sender to another route. Business keys are unique across the mount. Include the route in new keys if two projects can send the same business event. The low-level list and cleanup functions cover all routes. Use separate mounts for separate access boundaries.
+
 ## Component functions
 
 Call these through `ctx.runQuery` or `ctx.runMutation` using the generated `components.plunk.lib` reference. They are trusted server operations. Do not expose them without application authorization.
@@ -60,7 +73,7 @@ Call these through `ctx.runQuery` or `ctx.runMutation` using the generated `comp
 | Function | Arguments | Result |
 | --- | --- | --- |
 | `list` | `{ paginationOpts: { numItems, cursor } }` | Paginated records, newest first |
-| `restriction` | `{ email }` | Local restriction or `null` |
+| `restriction` | `{ email, route? }` | Local restriction or `null` |
 | `resolveUncertain` | `{ id, resolution }` | Records a verified acceptance or confirmed failure |
 | `cleanup` | `{ before }` | Number of completed records deleted |
 
