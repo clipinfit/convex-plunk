@@ -46,7 +46,7 @@ try {
       "typescript@7.0.2",
       "convex-test@0.0.66",
       "vitest@5.0.5",
-      "vite@8.3.5",
+      "vite@8.3.8",
     ],
     { cwd: temp, stdio: "pipe" },
   );

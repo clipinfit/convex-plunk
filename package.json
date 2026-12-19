@@ -21,7 +21,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.4",
-    "convex": "1.49.0",
+    "convex": "1.52.0",
     "turbo": "2.11.10"
   }
 }

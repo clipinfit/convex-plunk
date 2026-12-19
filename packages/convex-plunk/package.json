@@ -53,11 +53,11 @@
     "convex": ">=1.49.0 <2"
   },
   "devDependencies": {
-    "convex": "1.49.0",
+    "convex": "1.52.0",
     "convex-test": "0.0.66",
     "typescript": "7.0.2",
     "vitest": "5.0.5",
-    "vite": "8.3.5",
+    "vite": "8.3.8",
     "@types/node": "26.6.6"
   }
 }
